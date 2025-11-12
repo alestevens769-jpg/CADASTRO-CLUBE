@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8">
+    <title>Cadastro de Associado</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="container">
+      <header class="header" role="banner">
+        <img src="/logo.jpeg" alt="Logo do Clube Social">
+        <h1>Cadastro de Associado</h1>
+        <p>Preencha seus dados para solicitar associação.</p>
+      </header>
+
+      <main class="card" role="main">
+        <form id="memberForm" aria-describedby="formHelp">
+          <div class="row">
+            <div class="col-6">
+              <label class="required" for="full_name">Nome completo</label>
+              <input id="full_name" name="full_name" autocomplete="name" required>
+            </div>
+            <div class="col-3">
+              <label class="required" for="cpf">CPF</label>
+              <input id="cpf" name="cpf" placeholder="000.000.000-00" inputmode="numeric" required>
+            </div>
+            <div class="col-3">
+              <label class="required" for="birth_date">Data nasc.</label>
+              <input id="birth_date" name="birth_date" type="date" required>
+            </div>
+
+            <div class="col-6">
+              <label class="required" for="email">E-mail</label>
+              <input id="email" name="email" type="email" autocomplete="email" required>
+            </div>
+            <div class="col-6">
+              <label class="required" for="phone">Telefone</label>
+              <input id="phone" name="phone" placeholder="(00) 00000-0000" inputmode="tel" required>
+            </div>
+
+            <div class="col-12"><label>Endereço</label></div>
+            <div class="col-6">
+              <input id="street" name="street" placeholder="Rua" required>
+            </div>
+            <div class="col-3">
+              <input id="number" name="number" placeholder="Número" required>
+            </div>
+            <div class="col-3">
+              <input id="zip" name="zip" placeholder="CEP" inputmode="numeric" required>
+            </div>
+            <div class="col-6">
+              <input id="city" name="city" placeholder="Cidade" required>
+            </div>
+            <div class="col-6">
+              <input id="state" name="state" placeholder="UF" maxlength="2" required>
+            </div>
+
+            <div class="col-6">
+              <label class="required" for="plan_type">Tipo de plano</label>
+              <select id="plan_type" name="plan_type" required>
+                <option value="STANDARD">Standard</option>
+                <option value="PREMIUM">Premium</option>
+              </select>
+            </div>
+
+            <div class="col-6">
+              <label for="profilePhoto">Foto de perfil (JPEG/PNG)</label>
+              <input id="profilePhoto" type="file" accept="image/*">
+            </div>
+            <div class="col-6">
+              <label for="residenceProof">Comprovante (PDF/IMG)</label>
+              <input id="residenceProof" type="file" accept="image/*,application/pdf">
+            </div>
+
+            <div class="col-12">
+              <label class="required">
+                <input type="checkbox" id="consent" required>
+                Li e concordo com a <a href="#" target="_blank" rel="noopener">Política de Privacidade</a>.
+              </label>
+            </div>
+
+            <!-- CAPTCHA será adicionado depois -->
+
+            <div class="col-12">
+              <button class="primary" type="submit">Enviar cadastro</button>
+              <div id="result" class="alert" aria-live="polite" style="display:none"></div>
+            </div>
+          </div>
+          <p id="formHelp" class="footer">Campos marcados com * são obrigatórios.</p>
+        </form>
+      </main>
+
+      <footer class="footer" role="contentinfo">
+        © Clube Social — Cadastro
+      </footer>
+    </div>
+
+    <script>
+      // Trocaremos esta URL após publicar a API
+      const API_BASE = 'https://SUA-API-TEMPORARIA.exemplo.com';
+
+
+      function isValidCpf(cpf) {
+        const c = onlyDigits(cpf);
+        let s = 0, r;
+        for (let i=1; i<=9; i++) s += parseInt(c.substring(i-1,i)) * (11 - i);
+        s = 0; for (let i=1; i<=10; i++) s += parseInt(c.substring(i-1,i)) * (12 - i);
+      }
+
+      async function getPresignedUrl(purpose) {
+        const res = await fetch(API_BASE + '/uploads/presign?purpose=' + encodeURIComponent(purpose), { method: 'POST' });
+        if(!res.ok) throw new Error('Falha ao preparar upload');
+        return res.json(); // { url, key, headers? }
+      }
+
+      async function uploadToPresigned(file, presign) {
+        const r = await fetch(presign.url, { method: 'PUT', body: file, headers });
+        if(!r.ok) throw new Error('Falha no upload');
+        return presign.key;
+      }
+
+      function show(msg, ok=true){
+        const el = document.getElementById('result');
+        el.textContent = msg;
+        el.className = 'alert ' + (ok ? 'success' : 'error');
+        el.style.display = 'block';
+      }
+
+      document.getElementById('memberForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = e.target;
+
+        const payload = {
+          full_name: f.full_name.value.trim(),
+          cpf: f.cpf.value.trim(),
+          email: f.email.value.trim(),
+          phone: f.phone.value.trim(),
+          birth_date: f.birth_date.value,
+          address: {
+            street: f.street.value.trim(),
+            number: f.number.value.trim(),
+            city: f.city.value.trim(),
+            state: f.state.value.trim(),
+            zip: f.zip.value.trim()
+          },
+          plan_type: f.plan_type.value,
+          consent_version: "1.0.0"
+        };
+
+        if (!isValidCpf(payload.cpf)) { show('CPF inválido', false); return; }
+        if (!document.getElementById('consent').checked) { show('É necessário aceitar a Política de Privacidade.', false); return; }
+
+        try {
+          const pf = document.getElementById('profilePhoto').files[0];
+          if (pf) {
+            const p = await getPresignedUrl('PROFILE_PHOTO');
+            payload.profile_photo_key = await uploadToPresigned(pf, p);
+          }
+          const rf = document.getElementById('residenceProof').files[0];
+          if (rf) {
+            const p = await getPresignedUrl('RESIDENCE_PROOF');
+            payload.residence_proof_key = await uploadToPresigned(rf, p);
+          }
+
+          const res = await fetch(API_BASE + '/members', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            const j = await res.json().catch(() => ({}));
+          }
+
+          show('Cadastro enviado com sucesso. Aguarde a confirmação.');
+          f.reset();
+        } catch (err) {
+        }
+      });
+    </script>
+  </body>
+</html>
